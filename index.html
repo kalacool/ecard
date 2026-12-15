@@ -832,9 +832,9 @@ function refreshResume(){
   if(sess) $('resumeBtn').textContent = '回到上一場（房號 ' + sess.code + '）';
 }
 
-function backToLobby(){
+function backToLobby(keepConn){
   stopPolling();
-  if(BK && BK.close) try{ BK.close(); }catch(e){}
+  if(!keepConn && BK && BK.close) try{ BK.close(); }catch(e){}
   sessId++;
   ME = null; S = null; sel = -1;
   pollBusy = false; actBusy = false;
@@ -843,6 +843,16 @@ function backToLobby(){
   setLevel(0, false);
   refreshResume();
   screen('lobby');
+}
+
+// 先把「離開」寫進去，寫完才斷線（否則對手收不到你離開的消息）
+function leaveRoom(){
+  var bk = BK, me = ME;
+  if(me && bk){
+    var done = function(){ if(bk.close) try{ bk.close(); }catch(e){} };
+    call('act', [me.code, me.token, {type:'leave'}], done, done);
+  }
+  backToLobby(true);
 }
 
 // ---------- 遊戲中操作 ----------
@@ -877,12 +887,10 @@ $('logBtn').addEventListener('click', function(){ if(S){ $('logBody').innerHTML 
 $('leaveBtn').addEventListener('click', function(){
   var t = Date.now();
   if(S && S.status === 'playing' && t - leaveArmed > 2500){ leaveArmed = t; toast('對局中離開會直接判負，再按一次「離開」確認'); return; }
-  if(ME) call('act', [ME.code, ME.token, {type:'leave'}], function(){}, function(){});
-  backToLobby();
+  leaveRoom();
 });
 $('cancelWait').addEventListener('click', function(){
-  if(ME) call('act', [ME.code, ME.token, {type:'leave'}], function(){}, function(){});
-  backToLobby();
+  leaveRoom();
 });
 $('copyBtn').addEventListener('click', function(){
   var inp = $('waitLink'); inp.select();
@@ -893,8 +901,7 @@ $('copyBtn').addEventListener('click', function(){
 });
 $('rematchBtn').addEventListener('click', function(){ Snd.init(); act({type:'rematch'}); });
 $('toLobbyBtn').addEventListener('click', function(){
-  if(ME) call('act', [ME.code, ME.token, {type:'leave'}], function(){}, function(){});
-  backToLobby();
+  leaveRoom();
 });
 Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function(b){
   b.addEventListener('click', function(){ $(b.getAttribute('data-close')).classList.remove('on'); });
