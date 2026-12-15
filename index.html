@@ -101,7 +101,7 @@ input[type=text]:focus{border-color:var(--gold)}
 .card.e{border-color:#e0b648;box-shadow:0 0 12px rgba(224,182,72,.45),0 3px 8px rgba(0,0,0,.5)}
 .card.s{border-color:#c8323a;box-shadow:0 0 12px rgba(200,50,58,.45),0 3px 8px rgba(0,0,0,.5)}
 #myHand .card.can{cursor:pointer}
-#myHand .card.can:hover{transform:translateY(-6px)}
+@media (hover:hover) and (pointer:fine){ #myHand .card.can:hover{transform:translateY(-6px)} }
 #myHand .card.sel{transform:translateY(-16px);outline:3px solid var(--gold)}
 #myHand .card.dis{filter:brightness(.6)}
 .card.flip{animation:flip .5s ease-out}
@@ -118,14 +118,20 @@ input[type=text]:focus{border-color:var(--gold)}
 .statusline{text-align:center;font-size:14px;color:#cfc7b2}
 
 /* ===== 張力效果 ===== */
-#vignette{position:fixed;inset:0;pointer-events:none;z-index:5;transition:box-shadow .4s}
-body.lv1 #vignette{box-shadow:inset 0 0 60px rgba(120,0,0,.25)}
-body.lv2 #vignette{box-shadow:inset 0 0 110px rgba(160,0,0,.45)}
-body.lv3 #vignette{box-shadow:inset 0 0 160px rgba(200,0,0,.7);animation:pulse .45s infinite alternate}
-@keyframes pulse{to{box-shadow:inset 0 0 90px rgba(200,0,0,.35)}}
-body.lv3.mine .felt{animation:shake .18s infinite}
+/* 張力效果只用 opacity / transform（手機上便宜），且一律不接收觸控 */
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(200,0,0,.85) 100%);will-change:opacity}
+body.lv1 #vignette{opacity:.3}
+body.lv2 #vignette{opacity:.55}
+body.lv3 #vignette{opacity:.85;animation:pulse .45s infinite alternate}
+@keyframes pulse{to{opacity:.45}}
+body.lv3.mine .felt{animation:shake .18s infinite;will-change:transform}
 @keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(1px,-1px)}50%{transform:translate(-1px,1px)}75%{transform:translate(1px,1px)}}
 #zawa{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+#zawa *,#banner,#banner *,#vignette{pointer-events:none!important}
+/* 手牌與按鈕永遠在特效之上 */
+.hand,.actions{position:relative;z-index:8}
+.card,button{touch-action:manipulation}
 .zw{position:absolute;font-weight:900;font-family:serif;white-space:nowrap;letter-spacing:-2px;
   color:rgba(236,230,214,.18);animation:zw 1.7s ease-out forwards;transform-origin:center}
 @keyframes zw{0%{opacity:0;transform:scale(.7) skewX(-12deg)}15%{opacity:1}100%{opacity:0;transform:scale(1.15) translateY(-24px) skewX(-12deg)}}
@@ -427,6 +433,8 @@ function onState(s){
 }
 
 function nowS(){ return Date.now() + (offset || 0); }
+var QUICK_MS = 5000;
+function quickMode(s){ return !!(s && s.deadline && s.deadline - nowS() <= QUICK_MS); }
 function timeUp(s){ return !!(s && s.deadline && (s.phase === 'bet' || s.phase === 'place') && nowS() >= s.deadline); }
 // 寬限一過就立刻查詢，不等下一輪輪詢
 function pollSoon(delay){
@@ -541,7 +549,8 @@ function renderActions(s, canPlace){
   } else if(canPlace){
     h = sel >= 0
       ? '<button class="placebtn" id="placeBtn">蓋牌</button>'
-      : '<div class="statusline">第 ' + s.trick + ' 手' + (s.table.opp === 'X' ? '（對手已蓋牌）' : '，你先出') + '：選一張牌（再點一次或按「蓋牌」確認）</div>';
+      : '<div class="statusline">第 ' + s.trick + ' 手' + (s.table.opp === 'X' ? '（對手已蓋牌）' : '，你先出') + '：' +
+        (quickMode(s) ? '<b style="color:#ff8c8c">快沒時間了！點一下直接出牌</b>' : '選一張牌（再點一次或按「蓋牌」確認）') + '</div>';
   } else {
     var t = '';
     if(s.phase === 'bet') t = '對手喊注中…';
@@ -695,6 +704,7 @@ function setLevel(lv, mine){
   Snd.drone(lv, mine);
 }
 function spawnZawa(lv, mine){
+  if($('zawa').childElementCount >= 8) return; // 上限，避免手機卡頓
   var z = document.createElement('div');
   z.className = 'zw';
   z.textContent = Math.random() < 0.5 ? 'ざわ…' : 'ざわ…ざわ…';
@@ -868,7 +878,7 @@ $('myHand').addEventListener('click', function(e){
   var c = e.target.closest('.card'); if(!c || !S) return;
   if(!(S.status === 'playing' && S.phase === 'place' && S.myTurn) || S.revealing || actBusy || timeUp(S)) return;
   var i = Number(c.getAttribute('data-i'));
-  if(sel === i){ placeSel(); return; }
+  if(sel === i || quickMode(S)){ sel = i; placeSel(); return; }
   sel = i; Snd.tone(700, 0.04, 'triangle', 0.08);
   renderGame(S, S);
 });
