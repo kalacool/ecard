@@ -1,0 +1,88 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".validate": "$code.matches(/^[A-Z0-9]{5}$/)",
+        "meta": {
+          ".write": "auth != null && !data.exists() && newData.child('host').val() === auth.uid",
+          ".validate": "newData.hasChildren(['code','host','settings','createdAt']) && newData.child('code').val() === $code && newData.child('createdAt').val() === now",
+          "settings": {
+            ".validate": "newData.hasChildren(['chips','think'])",
+            "chips": { ".validate": "newData.val() === 500 || newData.val() === 1000 || newData.val() === 3000" },
+            "think": { ".validate": "newData.val() === 10 || newData.val() === 20 || newData.val() === 30 || newData.val() === 60 || newData.val() === 0" },
+            "$other": { ".validate": false }
+          }
+        },
+        "p": {
+          "$i": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && ($i === '0' ? newData.parent().parent().child('meta/host').val() === auth.uid : ($i === '1' && newData.parent().child('0').exists() && newData.parent().child('0/uid').val() !== auth.uid))",
+            ".validate": "newData.hasChildren(['uid','name']) && newData.child('name').isString() && newData.child('name').val().length <= 12",
+            "uid": { ".validate": true },
+            "name": { ".validate": true },
+            "$other": { ".validate": false }
+          }
+        },
+        "presence": {
+          "$i": {
+            ".write": "auth != null && root.child('rooms/' + $code + '/p/' + $i + '/uid').val() === auth.uid",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "g": {
+          "$g": {
+            "startAt": {
+              ".write": "auth != null && !data.exists() && (root.child('rooms/' + $code + '/p/0/uid').val() === auth.uid || newData.parent().parent().parent().child('p/1/uid').val() === auth.uid)",
+              ".validate": "newData.val() === now && $g.matches(/^[0-9]+$/)"
+            },
+            "rm": {
+              "$i": {
+                ".write": "auth != null && root.child('rooms/' + $code + '/p/' + $i + '/uid').val() === auth.uid",
+                ".validate": "newData.isBoolean()"
+              }
+            },
+            "left": {
+              "$i": {
+                ".write": "auth != null && !data.exists() && root.child('rooms/' + $code + '/p/' + $i + '/uid').val() === auth.uid",
+                ".validate": "newData.val() === now"
+              }
+            },
+            "r": {
+              "$r": {
+                "b": {
+                  "$i": {
+                    ".write": "auth != null && !data.exists() && root.child('rooms/' + $code + '/p/' + $i + '/uid').val() === auth.uid",
+                    ".validate": "newData.hasChildren(['a','at']) && newData.child('at').val() === now && (newData.child('a').val() === 10 || newData.child('a').val() === 20 || newData.child('a').val() === 30 || newData.child('a').val() === 40 || newData.child('a').val() === 50)",
+                    "a": { ".validate": true }, "at": { ".validate": true }, "$other": { ".validate": false }
+                  }
+                },
+                "t": {
+                  "$t": {
+                    "c": {
+                      "$i": {
+                        ".write": "auth != null && !data.exists() && root.child('rooms/' + $code + '/p/' + $i + '/uid').val() === auth.uid",
+                        ".validate": "newData.hasChildren(['h','at']) && newData.child('at').val() === now && newData.child('h').isString() && newData.child('h').val().length === 64",
+                        "h": { ".validate": true }, "at": { ".validate": true }, "$other": { ".validate": false }
+                      }
+                    },
+                    "v": {
+                      "$i": {
+                        ".write": "auth != null && !data.exists() && root.child('rooms/' + $code + '/p/' + $i + '/uid').val() === auth.uid && data.parent().parent().child('c/0').exists() && data.parent().parent().child('c/1').exists()",
+                        ".validate": "newData.hasChildren(['card','n','at']) && newData.child('at').val() === now && (newData.child('card').val() === 'E' || newData.child('card').val() === 'C' || newData.child('card').val() === 'S') && newData.child('n').isString() && newData.child('n').val().length <= 64",
+                        "card": { ".validate": true }, "n": { ".validate": true }, "at": { ".validate": true }, "$other": { ".validate": false }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
