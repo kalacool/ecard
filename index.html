@@ -71,17 +71,34 @@ input[type=text]:focus{border-color:var(--gold)}
 .hand{display:flex;justify-content:center;gap:6px;min-height:calc(var(--ch) + 14px);align-items:flex-end;padding:4px 0}
 .hand.opp{align-items:flex-start}
 .hand.opp .card{--cw:46px;--ch:66px}
-.felt{flex:1;min-height:250px;border-radius:16px;margin:4px 0;position:relative;overflow:hidden;
+.felt{flex:1;min-height:calc(var(--ch)*2 + 118px);border-radius:16px;margin:4px 0;position:relative;overflow:hidden;
   background:radial-gradient(ellipse at center,var(--felt) 0%,var(--felt2) 75%);
   border:2px solid #23402f;box-shadow:inset 0 0 40px rgba(0,0,0,.6);
-  display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:10px 0}
-#table3d{position:absolute;inset:0;z-index:0;border-radius:inherit}
-.felt > .slot,.felt > .timer{position:relative;z-index:1}
-.felt > .betinfo,.felt > .tricks{z-index:2}
-.felt.has3d .slot{visibility:hidden}
-.felt.has3d .timer .bar{background:rgba(0,0,0,.55)}
-.felt.has3d .timer .txt{text-shadow:0 1px 3px #000}
-.icon-btn.on{border-color:var(--gold);color:var(--gold)}
+  display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:34px 0 10px}
+/* ---- 掀牌 3D 動畫 ---- */
+.slot{position:relative;perspective:520px}
+.c3{position:relative;width:var(--cw);height:var(--ch);transform-style:preserve-3d;transform:rotateY(180deg)}
+.c3 > .card{position:absolute;inset:0;margin:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.c3 > .card.back{transform:rotateY(180deg)}
+.c3.rv{animation:rv3d .95s cubic-bezier(.3,.7,.3,1) forwards}
+.c3.rv.rvdrop{animation:rvdrop .35s ease-out, rv3d .95s cubic-bezier(.3,.7,.3,1) .45s forwards}
+@keyframes rvdrop{0%{transform:rotateY(180deg) translateY(-34px) scale(1.12);opacity:.3}100%{transform:rotateY(180deg);opacity:1}}
+@keyframes rv3d{
+  0%  {transform:rotateY(180deg)}
+  22% {transform:translateZ(8px) rotateX(-6deg) rotateY(180deg)}
+  58% {transform:translateZ(90px) rotateX(14deg) rotateY(80deg) rotateZ(-3deg)}
+  82% {transform:translateZ(14px) rotateX(2deg) rotateY(-10deg)}
+  100%{transform:rotateY(0)}}
+.slot .sh{position:absolute;left:50%;top:50%;width:var(--cw);height:var(--ch);margin:calc(var(--ch)/-2) 0 0 calc(var(--cw)/-2);
+  border-radius:8px;background:rgba(0,0,0,.55);filter:blur(6px);opacity:0;pointer-events:none}
+.c3.rv + .sh{animation:rvsh .95s cubic-bezier(.3,.7,.3,1) forwards}
+.c3.rv.rvdrop + .sh{animation:rvsh .95s cubic-bezier(.3,.7,.3,1) .45s forwards}
+@keyframes rvsh{0%{opacity:0}58%{opacity:.7;transform:translate(10px,16px) scale(1.25)}100%{opacity:0;transform:none}}
+.felt.thud{animation:thud .22s ease-out}
+@keyframes thud{0%{transform:translateY(3px)}40%{transform:translateY(-2px)}100%{transform:none}}
+.card.glowin{animation:glowin .35s ease-out}
+@keyframes glowin{0%{filter:brightness(1.8)}100%{filter:none}}
+@media (prefers-reduced-motion:reduce){ .c3.rv,.c3.rv.rvdrop{animation:none;transform:none} .c3.rv + .sh{animation:none} }
 @media (max-width:360px){ :root{--cw:54px;--ch:78px} .hand{gap:4px} }
 .slot{width:calc(var(--cw) + 14px);height:calc(var(--ch) + 14px);border:2px dashed rgba(255,255,255,.12);
   border-radius:10px;display:flex;align-items:center;justify-content:center}
@@ -254,7 +271,6 @@ table.log th{color:var(--dim);font-weight:400}
       <span>第 <b id="tRound">1</b>/12 局</span>
       <span id="tSwap"></span>
       <span class="sp"></span>
-      <button class="icon-btn" id="btn3d" style="display:none">3D</button>
       <button class="icon-btn" id="muteBtn">🔊</button>
       <button class="icon-btn" id="logBtn">紀錄</button>
       <button class="icon-btn" id="leaveBtn">離開</button>
@@ -269,8 +285,7 @@ table.log th{color:var(--dim);font-weight:400}
     </div>
     <div class="hand opp" id="oppHand"></div>
 
-    <div class="felt">
-      <div id="table3d"></div>
+    <div class="felt" id="felt">
       <div class="betinfo" id="betInfo"></div>
       <div class="tricks" id="trickList"></div>
       <div class="slot" id="oppSlot"></div>
@@ -313,7 +328,6 @@ table.log th{color:var(--dim);font-weight:400}
 <script src="reducer.js"></script>
 <script src="engine.js"></script>
 <script type="module" src="online.js"></script>
-<script type="module" src="three3d.js"></script>
 <script>
 var ROOM_PARAM = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 var APP_URL = location.origin + location.pathname;
@@ -473,6 +487,18 @@ function cardHTML(c, extra){
 }
 
 // ---------- 對局畫面 ----------
+var REV_MS = 950, REV_DROP_MS = 1400;   // 掀牌動畫落地時間（直接翻／先蓋再翻）
+var revealAt = 0, revealT = null, curGlow = {me:'', opp:''};
+function applyGlow(flash){
+  var animating = performance.now() < revealAt - 20;
+  [['mySlot', curGlow.me], ['oppSlot', curGlow.opp]].forEach(function(p){
+    var el = $(p[0]).querySelector('.card.face'); if(!el) return;
+    var g = animating ? '' : p[1];
+    el.classList.toggle('winglow', g === 'winglow');
+    el.classList.toggle('loseglow', g === 'loseglow');
+    if(flash && g === 'winglow'){ el.classList.remove('glowin'); void el.offsetWidth; el.classList.add('glowin'); }
+  });
+}
 function renderGame(s, prev){
   var me = s.me, op = 1 - me;
   var P = s.players, mp = P[me], opp = P[op] || {name:'—', chips:0};
@@ -521,18 +547,35 @@ function renderGame(s, prev){
     if(lastTrick.res > 0){ glowMe = 'winglow'; glowOpp = 'loseglow'; }
     else if(lastTrick.res < 0){ glowMe = 'loseglow'; glowOpp = 'winglow'; }
   }
-  var oppFlip = (s.table.opp && s.table.opp !== 'X' && prev && prev.table && prev.table.opp === 'X') ? 'flip' : '';
-  var oppDrop = (s.table.opp === 'X' && prev && prev.table && !prev.table.opp) ? 'drop' : '';
-  var oppKey = (s.table.opp || '') + '|' + glowOpp + '|' + s.round + '-' + (s.tricks||[]).length;
+  var tk = s.round + '-' + (s.tricks||[]).length;
+  var prevOpp = prev && prev.table ? prev.table.opp : null;
+  var oppDrop = (s.table.opp === 'X' && prev && prev.table && !prevOpp) ? 'drop' : '';
+  var oppKey = (s.table.opp || '') + '|' + tk;
   if($('oppSlot')._k !== oppKey){
     $('oppSlot')._k = oppKey;
-    $('oppSlot').innerHTML = cardHTML(s.table.opp, oppFlip + ' ' + oppDrop + ' ' + glowOpp);
+    var faceUp = s.table.opp && s.table.opp !== 'X';
+    var justRevealed = faceUp && prev && prevOpp !== s.table.opp && revealed &&
+      (prev.round === s.round) && (s.tricks||[]).length > (prev.tricks||[]).length;
+    if(justRevealed){
+      // 掀牌瞬間：3D 翻牌（電腦後手時先蓋下再翻）
+      var dropFirst = prevOpp !== 'X';
+      $('oppSlot').innerHTML = '<div class="c3 rv' + (dropFirst ? ' rvdrop' : '') + '">' +
+        cardHTML(s.table.opp) + cardHTML('X') + '</div><div class="sh"></div>';
+      revealAt = performance.now() + (dropFirst ? REV_DROP_MS : REV_MS);
+      clearTimeout(revealT);
+      revealT = setTimeout(function(){ $('felt').classList.remove('thud'); void $('felt').offsetWidth; $('felt').classList.add('thud'); applyGlow(true); },
+        revealAt - performance.now());
+    } else {
+      $('oppSlot').innerHTML = cardHTML(s.table.opp, oppDrop);
+    }
   }
-  var myKey = (s.table.me || '') + '|' + glowMe + '|' + s.round + '-' + (s.tricks||[]).length;
+  var myKey = (s.table.me || '') + '|' + tk;
   if($('mySlot')._k !== myKey){
     $('mySlot')._k = myKey;
-    $('mySlot').innerHTML = cardHTML(s.table.me, (prev && prev.table && !prev.table.me && s.table.me ? 'drop ' : '') + glowMe);
+    $('mySlot').innerHTML = cardHTML(s.table.me, (prev && prev.table && !prev.table.me && s.table.me ? 'drop' : ''));
   }
+  curGlow = {me: glowMe, opp: glowOpp};
+  applyGlow(false);
 
   // 我的手牌
   var canPlace = s.status === 'playing' && s.phase === 'place' && s.myTurn && !s.revealing && !timeUp(s);
@@ -545,13 +588,6 @@ function renderGame(s, prev){
   setHTML($('myHand'), hh);
 
   renderActions(s, canPlace);
-
-  // 3D 牌桌同步（沒有 3D 時只是記下來）
-  window.__t3state = {
-    opp: s.table.opp || null, me: s.table.me || null,
-    win: (revealed && lastTrick && s.table.me && s.table.opp && s.table.opp !== 'X') ? lastTrick.res : null
-  };
-  if(window.Table3D) window.Table3D.update(window.__t3state);
 }
 
 function renderActions(s, canPlace){
@@ -598,9 +634,11 @@ function effects(prev, s){
   if(prev.bet === 0 && s.bet > 0 && prev.round === s.round) Snd.chip();
   var pl = prev.round === s.round && prev.tricks ? prev.tricks.length : 0;
   if(s.tricks && s.tricks.length > pl){
-    Snd.flip();
+    var dropFirst = prev.round === s.round && prev.table && prev.table.opp !== 'X';
+    var land = dropFirst ? REV_DROP_MS : REV_MS;
+    setTimeout(function(){ Snd.flip(); }, land - 650);
     var r = s.tricks[s.tricks.length-1].res;
-    setTimeout(function(){ if(r === 0) Snd.draw(); else if(r > 0) Snd.hit(); else Snd.hurt(); }, 300);
+    setTimeout(function(){ if(r === 0) Snd.draw(); else if(r > 0) Snd.hit(); else Snd.hurt(); }, land);
   }
   if(s.phase === 'roundEnd' && prev.phase !== 'roundEnd' && s.result){
     var R = s.result, l1, l2, cls;
@@ -717,7 +755,6 @@ function setLevel(lv, mine){
   if(lv === curLv) return;
   if(lv > curLv && lv >= 2) Snd.swell(lv);
   curLv = lv;
-  if(window.Table3D) window.Table3D.setLevel(lv, mine);
   document.body.classList.remove('lv0','lv1','lv2','lv3');
   document.body.classList.add('lv' + lv);
   Snd.drone(lv, mine);
@@ -870,8 +907,6 @@ function backToLobby(keepConn){
   store('ecard_session', null);
   $('finalModal').classList.remove('on'); $('logModal').classList.remove('on');
   setLevel(0, false);
-  window.__t3state = {};
-  if(window.Table3D) window.Table3D.update({});
   refreshResume();
   screen('lobby');
 }
@@ -913,17 +948,6 @@ function placeSel(){
   act({type:'place', card: card});
 }
 
-function sync3dBtn(){
-  var b = $('btn3d');
-  if(!window.Table3D){ b.style.display = 'none'; return; }
-  b.style.display = ''; b.classList.toggle('on', window.Table3D.enabled);
-}
-window.addEventListener('table3d-change', sync3dBtn);
-$('btn3d').addEventListener('click', function(){
-  if(!window.Table3D) return;
-  window.Table3D.setEnabled(!window.Table3D.enabled);
-  if(S) renderGame(S, S);
-});
 $('muteBtn').addEventListener('click', function(){ Snd.toggle(); $('muteBtn').textContent = Snd.muted ? '🔇' : '🔊'; });
 $('logBtn').addEventListener('click', function(){ if(S){ $('logBody').innerHTML = logTable(S); $('logModal').classList.add('on'); } });
 $('leaveBtn').addEventListener('click', function(){
