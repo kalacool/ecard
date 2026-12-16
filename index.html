@@ -71,10 +71,18 @@ input[type=text]:focus{border-color:var(--gold)}
 .hand{display:flex;justify-content:center;gap:6px;min-height:calc(var(--ch) + 14px);align-items:flex-end;padding:4px 0}
 .hand.opp{align-items:flex-start}
 .hand.opp .card{--cw:46px;--ch:66px}
-.felt{flex:1;min-height:250px;border-radius:16px;margin:4px 0;position:relative;
+.felt{flex:1;min-height:250px;border-radius:16px;margin:4px 0;position:relative;overflow:hidden;
   background:radial-gradient(ellipse at center,var(--felt) 0%,var(--felt2) 75%);
   border:2px solid #23402f;box-shadow:inset 0 0 40px rgba(0,0,0,.6);
   display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:10px 0}
+#table3d{position:absolute;inset:0;z-index:0;border-radius:inherit}
+.felt > .slot,.felt > .timer{position:relative;z-index:1}
+.felt > .betinfo,.felt > .tricks{z-index:2}
+.felt.has3d .slot{visibility:hidden}
+.felt.has3d .timer .bar{background:rgba(0,0,0,.55)}
+.felt.has3d .timer .txt{text-shadow:0 1px 3px #000}
+.icon-btn.on{border-color:var(--gold);color:var(--gold)}
+@media (max-width:360px){ :root{--cw:54px;--ch:78px} .hand{gap:4px} }
 .slot{width:calc(var(--cw) + 14px);height:calc(var(--ch) + 14px);border:2px dashed rgba(255,255,255,.12);
   border-radius:10px;display:flex;align-items:center;justify-content:center}
 .timer{width:82%;text-align:center}
@@ -246,6 +254,7 @@ table.log th{color:var(--dim);font-weight:400}
       <span>第 <b id="tRound">1</b>/12 局</span>
       <span id="tSwap"></span>
       <span class="sp"></span>
+      <button class="icon-btn" id="btn3d" style="display:none">3D</button>
       <button class="icon-btn" id="muteBtn">🔊</button>
       <button class="icon-btn" id="logBtn">紀錄</button>
       <button class="icon-btn" id="leaveBtn">離開</button>
@@ -261,6 +270,7 @@ table.log th{color:var(--dim);font-weight:400}
     <div class="hand opp" id="oppHand"></div>
 
     <div class="felt">
+      <div id="table3d"></div>
       <div class="betinfo" id="betInfo"></div>
       <div class="tricks" id="trickList"></div>
       <div class="slot" id="oppSlot"></div>
@@ -303,6 +313,7 @@ table.log th{color:var(--dim);font-weight:400}
 <script src="reducer.js"></script>
 <script src="engine.js"></script>
 <script type="module" src="online.js"></script>
+<script type="module" src="three3d.js"></script>
 <script>
 var ROOM_PARAM = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 var APP_URL = location.origin + location.pathname;
@@ -534,6 +545,13 @@ function renderGame(s, prev){
   setHTML($('myHand'), hh);
 
   renderActions(s, canPlace);
+
+  // 3D 牌桌同步（沒有 3D 時只是記下來）
+  window.__t3state = {
+    opp: s.table.opp || null, me: s.table.me || null,
+    win: (revealed && lastTrick && s.table.me && s.table.opp && s.table.opp !== 'X') ? lastTrick.res : null
+  };
+  if(window.Table3D) window.Table3D.update(window.__t3state);
 }
 
 function renderActions(s, canPlace){
@@ -699,6 +717,7 @@ function setLevel(lv, mine){
   if(lv === curLv) return;
   if(lv > curLv && lv >= 2) Snd.swell(lv);
   curLv = lv;
+  if(window.Table3D) window.Table3D.setLevel(lv, mine);
   document.body.classList.remove('lv0','lv1','lv2','lv3');
   document.body.classList.add('lv' + lv);
   Snd.drone(lv, mine);
@@ -851,6 +870,8 @@ function backToLobby(keepConn){
   store('ecard_session', null);
   $('finalModal').classList.remove('on'); $('logModal').classList.remove('on');
   setLevel(0, false);
+  window.__t3state = {};
+  if(window.Table3D) window.Table3D.update({});
   refreshResume();
   screen('lobby');
 }
@@ -892,6 +913,17 @@ function placeSel(){
   act({type:'place', card: card});
 }
 
+function sync3dBtn(){
+  var b = $('btn3d');
+  if(!window.Table3D){ b.style.display = 'none'; return; }
+  b.style.display = ''; b.classList.toggle('on', window.Table3D.enabled);
+}
+window.addEventListener('table3d-change', sync3dBtn);
+$('btn3d').addEventListener('click', function(){
+  if(!window.Table3D) return;
+  window.Table3D.setEnabled(!window.Table3D.enabled);
+  if(S) renderGame(S, S);
+});
 $('muteBtn').addEventListener('click', function(){ Snd.toggle(); $('muteBtn').textContent = Snd.muted ? '🔇' : '🔊'; });
 $('logBtn').addEventListener('click', function(){ if(S){ $('logBody').innerHTML = logTable(S); $('logModal').classList.add('on'); } });
 $('leaveBtn').addEventListener('click', function(){
