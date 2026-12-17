@@ -210,8 +210,8 @@ table.log th{color:var(--dim);font-weight:400}
     <div id="pane-setup">
       <div class="field"><label>初始籌碼</label>
         <div class="seg" id="segChips">
-          <button data-v="500"><small>小</small>500</button>
-          <button data-v="1000" class="on"><small>中</small>1000</button>
+          <button data-v="500" class="on"><small>小</small>500</button>
+          <button data-v="1000"><small>中</small>1000</button>
           <button data-v="3000"><small>大</small>3000</button>
         </div>
       </div>
@@ -248,8 +248,8 @@ table.log th{color:var(--dim);font-weight:400}
         ・共 <b>12 局</b>，每 <b>3 局</b>交換陣營<br>
         ・每局<b>輪流喊注</b> <b>10～50</b>，喊注的人出第 1 手<br>
         ・同一局內<b>每一手輪流先出</b>（第 1 手喊注者先，第 2 手換對方…）<br>
-        ・皇帝方獲勝贏 <b>×1</b>；奴隸方獲勝贏 <b>×5</b><br>
-        ・雙方都隨機出牌時，奴隸勝率是 1/5，所以 5 倍賠率剛好公平，輸贏全看讀心<br>
+        ・皇帝方獲勝贏 <b>×1</b>；奴隸方獲勝贏 <b>×4</b><br>
+        ・雙方都隨機出牌時，奴隸勝率是 1/5，4 倍賠率讓雙方期望值都是 0，輸贏全看讀心和喊注<br>
         ・思考<b>超時直接判該局輸</b>（喊注時超時以 10 計）<br>
         ・12 局結束籌碼多者勝；有人籌碼歸零提前結束<br>
         ・連線對戰：出牌時只送加密指紋，雙方都蓋牌後才自動公開並互相驗證，對手看不到你的牌
@@ -360,6 +360,7 @@ var pollTimer = null;
 var leaveArmed = 0;
 var sessId = 0;          // 每次進房／離開 +1，用來丟掉離開前送出、離開後才回來的舊回應
 
+var SLAVE_X = 4;   // 奴隸方獲勝倍率（期望值 0）
 function stor(k){ return k === 'ecard_session' ? sessionStorage : localStorage; } // 連線身分以分頁為單位
 function store(k, v){ try{ if(v===null) stor(k).removeItem(k); else stor(k).setItem(k, JSON.stringify(v)); }catch(e){} }
 function recall(k){ try{ return JSON.parse(stor(k).getItem(k)); }catch(e){ return null; } }
@@ -530,7 +531,7 @@ function renderGame(s, prev){
 
   // 賭注資訊
   if(s.bet){
-    var winX = s.myRole === 'S' ? 5 : 1, loseX = s.myRole === 'S' ? 1 : 5;
+    var winX = s.myRole === 'S' ? SLAVE_X : 1, loseX = s.myRole === 'S' ? 1 : SLAVE_X;
     setHTML($('betInfo'), '賭注 <b>' + s.bet + '</b>　贏 +' + s.bet*winX + '／輸 −' + s.bet*loseX);
   } else setHTML($('betInfo'), (s.iAmFirst ? '你' : '對手') + '喊注中');
 
@@ -604,7 +605,7 @@ function renderActions(s, canPlace){
   } else if(timeUp(s) && (s.myTurn || s.oppTurn)){
     h = '<div class="statusline">時間到！判定中…</div>';
   } else if(s.phase === 'bet' && s.myTurn){
-    var winX = s.myRole === 'S' ? 5 : 1, loseX = s.myRole === 'S' ? 1 : 5;
+    var winX = s.myRole === 'S' ? SLAVE_X : 1, loseX = s.myRole === 'S' ? 1 : SLAVE_X;
     h = '<div class="hint">本局由你喊注（你是' + ROLE_NAME[s.myRole] + '：贏 ×' + winX + '／輸 ×' + loseX + '）</div>';
     s.betOptions.forEach(function(b){ h += '<button class="betbtn" data-bet="' + b + '">' + b + '</button>'; });
   } else if(canPlace){
@@ -654,14 +655,14 @@ function effects(prev, s){
     } else if(R.reason === 'timeout'){
       l1 = R.timeoutByMe ? '超時判負' : '對手超時';
     } else if(R.iWon){
-      l1 = R.mult === 5 ? '奴隸逆襲！' : '勝！';
+      l1 = R.mult > 1 ? '奴隸逆襲！' : '勝！';
     } else {
-      l1 = R.mult === 5 ? '被奴隸刺殺…' : '敗…';
+      l1 = R.mult > 1 ? '被奴隸刺殺…' : '敗…';
     }
     cls = R.iWon ? 'win' : 'lose';
-    l2 = (R.iWon ? '+' : '−') + R.amount + (R.mult === 5 ? '（×5）' : '');
+    l2 = (R.iWon ? '+' : '−') + R.amount + (R.mult > 1 ? '（×' + R.mult + '）' : '');
     banner(cls, l1, l2);
-    if(R.iWon) (R.mult === 5 ? Snd.bigwin() : Snd.win()); else Snd.lose();
+    if(R.iWon) (R.mult > 1 ? Snd.bigwin() : Snd.win()); else Snd.lose();
   }
   if(s.status === 'over' && prev.status !== 'over') showFinal(s);
   if(s.status === 'over') updateRematch(s);
@@ -674,7 +675,7 @@ function logTable(s){
   s.log.forEach(function(l){
     var res = l.reason === 'timeout' ? (l.timeoutByMe ? '你超時' : '對手超時') :
               l.reason === 'cheat' ? (l.timeoutByMe ? '你驗證失敗' : '對手驗證失敗') : (l.iWon ? '勝' : '敗');
-    if(l.mult === 5) res += ' ×5';
+    if(l.mult > 1) res += ' ×' + l.mult;
     h += '<tr><td>' + l.round + '</td><td>' + (l.myRole === 'E' ? '皇' : '奴') + '</td><td>' + (l.iCalled ? '你' : '對手') + '</td><td>' + l.bet +
       '</td><td>' + res + '</td><td class="' + (l.iWon ? 'pos' : 'neg') + '">' + (l.iWon ? '+' : '−') + l.amount + '</td></tr>';
   });

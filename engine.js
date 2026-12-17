@@ -15,7 +15,7 @@ var Utilities = { getUuid: function () { return 'L' + Math.random().toString(36)
  *  - 皇帝 > 市民 > 奴隸 > 皇帝；市民對市民平手，繼續出下一張
  *  - 共 12 局，每 3 局交換陣營；每局輪流喊注（10~50），喊注者出第 1 手
  *  - 同一局內每一手輪流先出（第 1 手喊注者先，第 2 手對方先…）
- *  - 皇帝方贏 ×1，奴隸方贏 ×5
+ *  - 皇帝方贏 ×1，奴隸方贏 ×4（雙方隨機時期望值為 0）
  *  - 超時直接判該局輸（喊注階段超時以最低注 10 計算）
  *
  * 所有判定都在伺服器端，對手的牌在掀開前不會傳到瀏覽器。
@@ -232,7 +232,7 @@ function reveal_(room) {
 function finishRound_(room, winner, reason) {
   var loser = 1 - winner;
   var slaveIdx = 1 - room.emperorIdx;
-  var mult = winner === slaveIdx ? 5 : 1;
+  var mult = winner === slaveIdx ? 4 : 1;
   var amount = Math.min(room.bet * mult, room.players[loser].chips);
   room.players[loser].chips -= amount;
   room.players[winner].chips += amount;

@@ -213,7 +213,7 @@
 
       // ---- 結算 ----
       var winner = res.winner, loser = 1 - winner;
-      var mult = winner === (1 - E) ? 5 : 1;
+      var mult = winner === (1 - E) ? 4 : 1;
       var amount = Math.min(st.bet * mult, chips[loser]);
       chips[loser] -= amount; chips[winner] += amount;
       var entry = { round: r, emperorIdx: E, firstIdx: F, bet: st.bet, winner: winner, amount: amount,
