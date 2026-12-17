@@ -25,6 +25,7 @@ var Utilities = { getUuid: function () { return 'L' + Math.random().toString(36)
 var ROUNDS = 12;
 var SWAP_EVERY = 3;
 var BET_OPTIONS = [10, 20, 30, 40, 50];
+var SLAVE_MULT = 4;            // 奴隸方獲勝倍率
 var CHIP_OPTIONS = [500, 1000, 3000];
 var THINK_OPTIONS = [10, 20, 30, 60, 0]; // 0 = 不限時
 var REVEAL_MS = 2200;        // 掀牌後停留時間
@@ -232,7 +233,7 @@ function reveal_(room) {
 function finishRound_(room, winner, reason) {
   var loser = 1 - winner;
   var slaveIdx = 1 - room.emperorIdx;
-  var mult = winner === slaveIdx ? 4 : 1;
+  var mult = winner === slaveIdx ? SLAVE_MULT : 1;
   var amount = Math.min(room.bet * mult, room.players[loser].chips);
   room.players[loser].chips -= amount;
   room.players[winner].chips += amount;
@@ -331,7 +332,39 @@ function aiAct_(room) {
 
 function aiBet_(room, idx) {
   var lv = room.aiLevel;
-  if (lv === 'easy') return pick_([30, 40, 50]);
+  if (lv === 'easy') return pick_([30, 40, 50]);   // 簡單：不看局勢，愛押大
+  return situate_(room, idx, baseBet_(room, idx, lv));
+}
+
+// 依籌碼與局勢調整喊注（普通、困難共用）
+function situate_(room, idx, bet) {
+  var me = room.players[idx].chips, opp = room.players[1 - idx].chips;
+  var lead = me - opp, amEmp = room.emperorIdx === idx;
+  var left = ROUNDS - room.round;               // 這局之後還剩幾局
+  // 對手在剩下所有局（含本局）最多能追回多少
+  var swing = 0;
+  for (var r = room.round; r <= ROUNDS; r++) {
+    var empIdx = (Math.floor((r - 1) / SWAP_EVERY) + room.swap) % 2 === 0 ? 0 : 1;
+    swing += (empIdx === idx ? 50 * SLAVE_MULT : 50);
+  }
+  if (lead > swing) return 10;                 // 已經鎖定勝局，押最小
+  var i = BET_OPTIONS.indexOf(bet);
+  // 領先就收、落後就放；越接近終局越明顯
+  var press = lead / (60 * (left + 1));
+  i -= Math.max(-3, Math.min(3, Math.round(press * 2)));
+  var desperate = lead < 0 && left <= 2 && -lead > swing / 3;
+  if (desperate) i = 4;                         // 最後關頭落後很多：梭哈 50
+  i = Math.max(0, Math.min(4, i));
+  bet = BET_OPTIONS[i];
+  // 皇帝方一次最多輸 4 倍：別讓單局輸掉超過手上籌碼的 40%（拚命時例外）
+  if (amEmp && !desperate) {
+    var cap = Math.max(10, Math.floor(me * 0.4 / SLAVE_MULT / 10) * 10);
+    bet = Math.min(bet, cap);
+  }
+  return bet;
+}
+
+function baseBet_(room, idx, lv) {
   if (lv === 'hard') {
     // 真人越好讀，下注越大
     var s = room.emperorIdx === 0 ? 'E' : 'S';
